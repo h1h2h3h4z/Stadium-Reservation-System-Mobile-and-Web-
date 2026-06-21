@@ -1,0 +1,681 @@
+import { useEffect, useState } from "react";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import timeGridPlugin from "@fullcalendar/timegrid";
+import interactionPlugin from "@fullcalendar/interaction";
+import { motion, AnimatePresence } from "framer-motion";
+import { useSelector } from "react-redux";
+import {
+  X, User, MapPin, Clock, Calendar, Users, DollarSign,
+  CreditCard, CheckCircle2, XCircle, AlertTriangle,
+  Hash, Phone, Mail, Loader2, Tag, ChevronRight,
+} from "lucide-react";
+import { getUserDetails } from "@/features/auth/authSelectors";
+import { useGetAdminBookingsQuery } from "../reservationApi";
+import localStorageServices from "@/services/localStorageServices";
+
+/* ── Design tokens (consistent with full system) ── */
+const C = {
+  bg:     "#070a0f",
+  card:   "#0b0f18",
+  card2:  "#0f1520",
+  border: "rgba(255,255,255,0.07)",
+  green:  "#16c75a",
+  blue:   "#0ea5e9",
+  red:    "#ef4444",
+  amber:  "#f59e0b",
+  purple: "#a78bfa",
+  muted:  "#3d5166",
+  text:   "#dde8f5",
+  font:   "'Geist Variable', sans-serif",
+};
+
+const STATUS_MAP = {
+  verified: { color: C.green,  bg: "rgba(22,199,90,0.12)",   border: "rgba(22,199,90,0.28)",  label: "Verified",  icon: CheckCircle2 },
+  pending:  { color: C.amber,  bg: "rgba(245,158,11,0.12)",  border: "rgba(245,158,11,0.28)", label: "Pending",   icon: Clock        },
+  rejected: { color: C.red,    bg: "rgba(239,68,68,0.12)",   border: "rgba(239,68,68,0.28)",  label: "Rejected",  icon: XCircle      },
+  failed:   { color: C.red,    bg: "rgba(239,68,68,0.12)",   border: "rgba(239,68,68,0.28)",  label: "Failed",    icon: XCircle      },
+  not_submitted: { color: C.muted, bg: "rgba(61,81,102,0.15)", border: "rgba(61,81,102,0.3)", label: "N/A",       icon: AlertTriangle},
+};
+const getS = (k) => STATUS_MAP[k] || STATUS_MAP.pending;
+
+/* ── FullCalendar dark CSS overrides ── */
+const CALENDAR_CSS = `
+  /* ─ Shell ─ */
+  .fc { font-family: 'Geist Variable', sans-serif !important; color: ${C.text} !important; }
+  .fc-theme-standard td, .fc-theme-standard th { border-color: rgba(255,255,255,0.06) !important; }
+  .fc-theme-standard .fc-scrollgrid { border-color: rgba(255,255,255,0.06) !important; }
+  .fc-col-header-cell { background: rgba(255,255,255,0.03) !important; }
+  .fc-col-header-cell-cushion { color: ${C.muted} !important; font-size: 11px !important; font-weight: 600 !important;
+    text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 8px !important; text-decoration: none !important; }
+  .fc-daygrid-day, .fc-timegrid-slot { background: transparent !important; }
+  .fc-timegrid-slot-lane:hover { background: rgba(255,255,255,0.015) !important; }
+  .fc-daygrid-day:hover { background: rgba(255,255,255,0.02) !important; }
+
+  /* ─ Header toolbar ─ */
+  .fc-toolbar { margin-bottom: 18px !important; flex-wrap: wrap; gap: 10px; }
+  .fc-toolbar-title { font-size: 18px !important; font-weight: 800 !important; letter-spacing: -0.03em !important; color: ${C.text} !important; }
+  .fc-button { background: rgba(255,255,255,0.04) !important; border: 1px solid rgba(255,255,255,0.08) !important;
+    color: ${C.muted} !important; border-radius: 8px !important; font-size: 12px !important;
+    font-weight: 600 !important; padding: 7px 13px !important; transition: all 0.15s !important;
+    text-transform: capitalize !important; box-shadow: none !important; font-family: 'Geist Variable', sans-serif !important; }
+  .fc-button:hover { background: rgba(255,255,255,0.08) !important; color: ${C.text} !important; border-color: rgba(255,255,255,0.14) !important; }
+  .fc-button-primary:not(:disabled).fc-button-active,
+  .fc-button-primary:not(:disabled):active {
+    background: rgba(22,199,90,0.12) !important; border-color: rgba(22,199,90,0.3) !important;
+    color: ${C.green} !important; box-shadow: 0 0 0 3px rgba(22,199,90,0.08) !important; }
+  .fc-today-button { opacity: 1 !important; }
+
+  /* ─ Today highlight ─ */
+  .fc-day-today { background: rgba(22,199,90,0.03) !important; }
+  .fc-day-today .fc-daygrid-day-number { color: ${C.green} !important; font-weight: 700 !important; }
+  .fc-timegrid-now-indicator-line { border-color: ${C.green} !important; }
+  .fc-timegrid-now-indicator-arrow { border-top-color: ${C.green} !important; border-bottom-color: ${C.green} !important; }
+
+  /* ─ Time slots ─ */
+  .fc-timegrid-slot-label-cushion { color: ${C.muted} !important; font-size: 10px !important;
+    font-weight: 500 !important; letter-spacing: 0.04em !important; }
+  .fc-timegrid-axis-cushion { color: ${C.muted} !important; font-size: 10px !important; }
+
+  /* ─ Events ─ */
+  .fc-event { border: none !important; border-radius: 8px !important; cursor: pointer !important;
+    transition: transform 0.12s ease, box-shadow 0.12s ease !important; }
+  .fc-event:hover { transform: translateY(-1px) !important; box-shadow: 0 6px 20px rgba(0,0,0,0.4) !important; }
+  .fc-event-main { padding: 4px 6px !important; overflow: hidden; }
+  .fc-daygrid-event { border-radius: 6px !important; }
+  .fc-daygrid-event .fc-event-main { padding: 3px 6px !important; }
+
+  /* ─ Day number ─ */
+  .fc-daygrid-day-number { color: ${C.muted} !important; font-size: 12px !important; font-weight: 600 !important;
+    text-decoration: none !important; padding: 6px 8px !important; }
+
+  /* ─ Week/month grid ─ */
+  .fc-more-link { color: ${C.blue} !important; font-size: 11px !important; font-weight: 600 !important; }
+  .fc-popover { background: ${C.card} !important; border: 1px solid rgba(255,255,255,0.1) !important;
+    border-radius: 10px !important; box-shadow: 0 12px 40px rgba(0,0,0,0.5) !important; }
+  .fc-popover-title { color: ${C.text} !important; background: rgba(255,255,255,0.03) !important;
+    padding: 10px 14px !important; font-size: 12px !important; font-weight: 700 !important;
+    border-bottom: 1px solid rgba(255,255,255,0.06) !important; }
+  .fc-popover-close { color: ${C.muted} !important; }
+
+  /* ─ Scrollbar ─ */
+  .fc-scroller::-webkit-scrollbar { width: 4px; height: 4px; }
+  .fc-scroller::-webkit-scrollbar-track { background: transparent; }
+  .fc-scroller::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+`;
+
+/* ── Status badge ── */
+function Badge({ status, small }) {
+  const s = getS(status);
+  const Icon = s.icon;
+  return (
+    <div style={{
+      display: "inline-flex", alignItems: "center", gap: 4,
+      padding: small ? "3px 8px" : "4px 10px", borderRadius: 20,
+      background: s.bg, border: `1px solid ${s.border}`,
+      fontSize: small ? 10 : 11, fontWeight: 600, color: s.color,
+      letterSpacing: "0.04em", textTransform: "capitalize", fontFamily: C.font, flexShrink: 0,
+    }}>
+      <div style={{ width: 5, height: 5, borderRadius: "50%", background: s.color, boxShadow: `0 0 5px ${s.color}` }} />
+      {s.label}
+    </div>
+  );
+}
+
+/* ── Info row ── */
+function InfoRow({ icon: Icon, label, value, accent = C.muted }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+      <div style={{
+        width: 26, height: 26, borderRadius: 7, flexShrink: 0,
+        background: `${accent}15`, border: `1px solid ${accent}22`,
+        display: "flex", alignItems: "center", justifyContent: "center", marginTop: 1,
+      }}>
+        <Icon size={11} style={{ color: accent }} />
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <p style={{ margin: 0, fontSize: 9.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: C.font }}>{label}</p>
+        <p style={{ margin: "2px 0 0", fontSize: 12.5, color: C.text, fontWeight: 500, fontFamily: C.font, wordBreak: "break-word" }}>{value ?? "—"}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ── Event detail modal ── */
+function EventModal({ booking, onClose }) {
+  if (!booking) return null;
+  const IMG_HOST   = localStorageServices.getApiHost();
+  const resStatus  = getS(booking.status.reservation_status);
+  const payStatus  = getS(booking.payment.payment_status);
+  const ResIcon    = resStatus.icon;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      style={{
+        position: "fixed", inset: 0, zIndex: 300,
+        background: "rgba(0,0,0,0.78)", backdropFilter: "blur(10px)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        padding: 20, overflowY: "auto",
+      }}
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.93, opacity: 0, y: 16 }}
+        animate={{ scale: 1,    opacity: 1, y: 0  }}
+        exit={{    scale: 0.93, opacity: 0, y: 10 }}
+        transition={{ type: "spring", stiffness: 360, damping: 30 }}
+        onClick={e => e.stopPropagation()}
+        style={{
+          width: "100%", maxWidth: 520,
+          background: C.card, borderRadius: 18,
+          border: `1px solid ${C.border}`,
+          boxShadow: "0 40px 100px rgba(0,0,0,0.7)",
+          overflow: "hidden",
+        }}
+      >
+        {/* Accent top */}
+        <div style={{ height: 2, background: `linear-gradient(90deg, ${resStatus.color}, transparent 80%)` }} />
+
+        {/* Header */}
+        <div style={{
+          padding: "18px 22px 16px",
+          borderBottom: `1px solid ${C.border}`,
+          display: "flex", alignItems: "center", gap: 12,
+        }}>
+          {/* Avatar */}
+          <div style={{ position: "relative", flexShrink: 0 }}>
+            <img
+              src={booking.user.image ? IMG_HOST + booking.user.image : `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.user.full_name)}&background=0f1520&color=16c75a&size=48`}
+              alt={booking.user.full_name}
+              style={{ width: 48, height: 48, borderRadius: 12, objectFit: "cover", border: `2px solid ${resStatus.color}44` }}
+            />
+            <div style={{
+              position: "absolute", bottom: -2, right: -2,
+              width: 14, height: 14, borderRadius: "50%",
+              background: resStatus.color,
+              border: `2px solid ${C.card}`,
+              boxShadow: `0 0 8px ${resStatus.color}`,
+            }} />
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.text, fontFamily: C.font, letterSpacing: "-0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {booking.user.full_name}
+            </p>
+            <div style={{ display: "flex", gap: 6, marginTop: 5, flexWrap: "wrap" }}>
+              <Badge status={booking.status.reservation_status} small />
+              <Badge status={booking.payment.payment_status} small />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <div style={{
+              padding: "4px 10px", borderRadius: 8,
+              background: "rgba(255,255,255,0.04)", border: `1px solid ${C.border}`,
+              fontFamily: C.font, fontSize: 11, color: C.muted, fontWeight: 600,
+            }}>
+              #{booking.reservation_id}
+            </div>
+            <button onClick={onClose} style={{
+              width: 30, height: 30, borderRadius: 8,
+              background: "rgba(255,255,255,0.05)", border: `1px solid ${C.border}`,
+              cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", justifyContent: "center",
+              transition: "all 0.15s",
+            }}
+              onMouseEnter={e => { e.currentTarget.style.color = C.text; e.currentTarget.style.background = "rgba(255,255,255,0.09)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = C.muted; e.currentTarget.style.background = "rgba(255,255,255,0.05)"; }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+
+        <div style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: 14 }}>
+
+          {/* User contact */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <InfoRow icon={Phone} label="Phone" value={booking.user.phone}  accent={C.blue} />
+            <InfoRow icon={Mail}  label="Email" value={booking.user.email}  accent={C.blue} />
+          </div>
+
+          {/* Stadium */}
+          <div style={{
+            padding: "12px 14px", borderRadius: 10,
+            background: C.card2, border: `1px solid ${C.border}`,
+            display: "flex", alignItems: "center", gap: 10,
+          }}>
+            <div style={{
+              width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+              background: "rgba(22,199,90,0.1)", border: "1px solid rgba(22,199,90,0.2)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <MapPin size={14} style={{ color: C.green }} />
+            </div>
+            <div>
+              <p style={{ margin: 0, fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: C.font }}>Stadium</p>
+              <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 700, color: C.text, fontFamily: C.font }}>{booking.stadium.name}</p>
+              <p style={{ margin: 0, fontSize: 11, color: C.muted, fontFamily: C.font }}>{booking.stadium.location}</p>
+            </div>
+          </div>
+
+          {/* Time & players */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+            <InfoRow icon={Calendar} label="Date"     value={booking.reservation_details.date}  accent={C.purple} />
+            <InfoRow icon={Clock}    label="Duration" value={`${booking.reservation_details.duration_minutes} min`} accent={C.purple} />
+            <InfoRow icon={Users}    label="Players"  value={booking.reservation_details.players_count} accent={C.purple} />
+          </div>
+
+          {/* Time block */}
+          <div style={{
+            display: "flex", alignItems: "center", gap: 0,
+            background: "rgba(167,139,250,0.05)", borderRadius: 10,
+            border: "1px solid rgba(167,139,250,0.15)", overflow: "hidden",
+          }}>
+            {[
+              { label: "Start", value: booking.reservation_details.start_time?.slice(0,5) },
+              { label: "End",   value: booking.reservation_details.end_time?.slice(0,5)   },
+            ].map((t, i) => (
+              <div key={t.label} style={{
+                flex: 1, padding: "12px 16px", textAlign: "center",
+                borderRight: i === 0 ? "1px solid rgba(167,139,250,0.15)" : "none",
+              }}>
+                <p style={{ margin: 0, fontSize: 9.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.09em", fontFamily: C.font }}>{t.label}</p>
+                <p style={{ margin: "4px 0 0", fontSize: 22, fontWeight: 800, color: C.purple, fontFamily: C.font, letterSpacing: "-0.03em" }}>{t.value}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Pricing */}
+          <div style={{
+            display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10,
+          }}>
+            {[
+              { label: "Per Hour", value: `$${booking.pricing.price_per_hour}`, icon: DollarSign, color: C.green  },
+              { label: "Discount", value: `$${booking.pricing.discount}`,       icon: Tag,        color: C.amber  },
+              { label: "Total",    value: `$${booking.pricing.final_price}`,    icon: DollarSign, color: C.green  },
+            ].map(p => (
+              <div key={p.label} style={{
+                padding: "10px 12px", borderRadius: 9,
+                background: `${p.color}08`, border: `1px solid ${p.color}18`,
+              }}>
+                <p.icon size={11} style={{ color: p.color }} />
+                <p style={{ margin: "5px 0 0", fontSize: 16, fontWeight: 800, color: p.color, fontFamily: C.font, letterSpacing: "-0.02em" }}>{p.value}</p>
+                <p style={{ margin: 0, fontSize: 9.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.07em", fontFamily: C.font }}>{p.label}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Payment method */}
+          <div style={{
+            display: "flex", alignItems: "center", gap: 10,
+            padding: "10px 14px", borderRadius: 9,
+            background: C.card2, border: `1px solid ${C.border}`,
+          }}>
+            <CreditCard size={13} style={{ color: C.blue }} />
+            <p style={{ margin: 0, fontSize: 12, color: C.muted, fontFamily: C.font }}>Method:</p>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: C.text, fontFamily: C.font, textTransform: "capitalize", flex: 1 }}>
+              {booking.payment.payment_method}
+            </p>
+            <Badge status={booking.payment.payment_status} small />
+          </div>
+
+          {/* Rejection reason */}
+          {booking.status.reservation_status === "rejected" && booking.status.rejection_reason && (
+            <div style={{
+              padding: "11px 14px", borderRadius: 9,
+              background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.2)",
+              display: "flex", gap: 9, alignItems: "flex-start",
+            }}>
+              <AlertTriangle size={13} style={{ color: C.red, flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <p style={{ margin: 0, fontSize: 10, color: C.red, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: C.font }}>Rejection Reason</p>
+                <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#fca5a5", fontFamily: C.font }}>{booking.status.rejection_reason}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* ── Custom event pill inside calendar ── */
+function EventPill({ arg }) {
+  const IMG_HOST = localStorageServices.getApiHost();
+  const ext      = arg.event.extendedProps;
+  const s        = getS(ext.status?.reservation_status);
+
+  return (
+    <div style={{
+      display: "flex", flexDirection: "column", gap: 2,
+      padding: "4px 6px", height: "100%", overflow: "hidden",
+    }}>
+      {/* Time */}
+      <p style={{
+        margin: 0, fontSize: 9.5, fontWeight: 700, opacity: 0.75,
+        fontFamily: C.font, letterSpacing: "0.04em",
+        color: "rgba(255,255,255,0.9)",
+      }}>
+        {arg.timeText}
+      </p>
+
+      {/* User row */}
+      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+        <img
+          src={ext.user?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(ext.user?.name || "U")}&background=0f1520&color=fff&size=32`}
+          alt=""
+          style={{ width: 20, height: 20, borderRadius: "50%", objectFit: "cover", flexShrink: 0, border: "1.5px solid rgba(255,255,255,0.25)" }}
+          onError={e => { e.target.src = `https://ui-avatars.com/api/?name=U&background=0f1520&color=fff&size=32`; }}
+        />
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: "white", fontFamily: C.font, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {ext.user?.name}
+          </p>
+          <p style={{ margin: 0, fontSize: 9.5, color: "rgba(255,255,255,0.65)", fontFamily: C.font, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {arg.event.title}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Stat card ── */
+function StatCard({ label, value, color, icon: Icon, delay }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.28 }}
+      style={{
+        flex: 1, minWidth: 120,
+        padding: "14px 16px", borderRadius: 12,
+        background: C.card2, border: `1px solid ${C.border}`,
+      }}
+    >
+      <div style={{
+        width: 28, height: 28, borderRadius: 7, marginBottom: 8,
+        background: `${color}15`, border: `1px solid ${color}25`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Icon size={13} style={{ color }} />
+      </div>
+      <p style={{ margin: 0, fontSize: 22, fontWeight: 800, color, fontFamily: C.font, letterSpacing: "-0.03em" }}>{value}</p>
+      <p style={{ margin: "3px 0 0", fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: C.font }}>{label}</p>
+    </motion.div>
+  );
+}
+
+/* ══════════════════════ MAIN ══════════════════════ */
+function BookingComponent() {
+  const user = useSelector(getUserDetails);
+  const { data, isLoading } = useGetAdminBookingsQuery(user?.userid);
+  const IMG_HOST = localStorageServices.getApiHost();
+
+  const [events,   setEvents]   = useState([]);
+  const [selected, setSelected] = useState(null); // full booking object
+
+  /* ── Event color by status ── */
+  const eventColor = (status) => ({
+    verified: { bg: "rgba(22,199,90,0.75)",  border: "#16c75a" },
+    pending:  { bg: "rgba(245,158,11,0.75)", border: "#f59e0b" },
+    rejected: { bg: "rgba(239,68,68,0.75)",  border: "#ef4444" },
+  }[status] || { bg: "rgba(14,165,233,0.75)", border: "#0ea5e9" });
+
+  useEffect(() => {
+    if (!data?.data) return;
+    const eventsC = data.data.map(b => {
+      const ec = eventColor(b.status?.reservation_status);
+      return {
+        id:               String(b.reservation_id),
+        title:            b.stadium?.name,
+        start:            `${b.reservation_details.date}T${b.reservation_details.start_time}`,
+        end:              `${b.reservation_details.date}T${b.reservation_details.end_time}`,
+        backgroundColor:  ec.bg,
+        borderColor:      ec.border,
+        extendedProps: {
+          _booking: b, // full object for modal
+          reservationId: b.reservation_id,
+          stadium: b.stadium?.name,
+          status:  b.status,
+          user: {
+            name:   b.user?.full_name,
+            avatar: b.user?.image ? IMG_HOST + b.user.image : null,
+          },
+        },
+      };
+    });
+    setEvents(eventsC);
+  }, [data]);
+
+  /* ── Stats ── */
+  const bookings   = data?.data || [];
+  const total      = bookings.length;
+  const verified   = bookings.filter(b => b.status.reservation_status === "verified").length;
+  const pending    = bookings.filter(b => b.status.reservation_status === "pending").length;
+  const rejected   = bookings.filter(b => b.status.reservation_status === "rejected").length;
+  const revenue    = bookings.reduce((acc, b) => acc + Number(b.pricing.final_price), 0);
+
+  if (isLoading) return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 40, color: C.muted, fontFamily: C.font, fontSize: 13 }}>
+      <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+        <Loader2 size={16} style={{ color: C.green }} />
+      </motion.div>
+      Loading bookings…
+    </div>
+  );
+
+  return (
+    <>
+      <style>{CALENDAR_CSS}</style>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        style={{ fontFamily: C.font, color: C.text }}
+      >
+        {/* ── Page header ── */}
+        <div style={{ marginBottom: 20 }}>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: "-0.03em", color: C.text }}>
+            Bookings Calendar
+          </h1>
+          <p style={{ margin: "4px 0 0", fontSize: 13, color: C.muted }}>
+            Click any event to view full reservation details
+          </p>
+        </div>
+
+        {/* ── Stats bar ── */}
+        <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
+          <StatCard label="Total"    value={total}    color={C.blue}   icon={Calendar}      delay={0}    />
+          <StatCard label="Verified" value={verified}  color={C.green}  icon={CheckCircle2}  delay={0.05} />
+          <StatCard label="Pending"  value={pending}   color={C.amber}  icon={Clock}         delay={0.1}  />
+          <StatCard label="Rejected" value={rejected}  color={C.red}    icon={XCircle}       delay={0.15} />
+          <StatCard label="Revenue"  value={`$${revenue}`} color={C.purple} icon={DollarSign} delay={0.2} />
+        </div>
+
+        {/* ── Legend ── */}
+        <div style={{
+          display: "flex", gap: 16, marginBottom: 16, padding: "10px 14px",
+          borderRadius: 10, background: C.card2, border: `1px solid ${C.border}`,
+          flexWrap: "wrap", alignItems: "center",
+        }}>
+          <p style={{ margin: 0, fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.09em" }}>Legend</p>
+          {[
+            { label: "Verified", color: C.green },
+            { label: "Pending",  color: C.amber },
+            { label: "Rejected", color: C.red   },
+          ].map(l => (
+            <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{
+                width: 10, height: 10, borderRadius: 3,
+                background: l.color, boxShadow: `0 0 6px ${l.color}`,
+              }} />
+              <span style={{ fontSize: 11, color: C.muted, fontFamily: C.font, fontWeight: 600 }}>{l.label}</span>
+            </div>
+          ))}
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5 }}>
+            <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.green, boxShadow: `0 0 6px ${C.green}` }} />
+            <span style={{ fontSize: 10, color: C.muted, fontFamily: C.font }}>Today</span>
+          </div>
+        </div>
+
+        {/* ── Calendar wrapper ── */}
+        <div style={{
+          background: C.card, borderRadius: 16,
+          border: `1px solid ${C.border}`,
+          padding: "20px 18px",
+          boxShadow: "0 4px 24px rgba(0,0,0,0.3)",
+        }}>
+          <FullCalendar
+            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+            initialView="timeGridWeek"
+            headerToolbar={{
+              left:   "prev,next today",
+              center: "title",
+              right:  "timeGridDay,timeGridWeek,dayGridMonth",
+            }}
+            slotMinTime="07:00:00"
+            slotMaxTime="24:00:00"
+            slotDuration="01:00:00"
+            eventTimeFormat={{ hour: "2-digit", minute: "2-digit", meridiem: false }}
+            events={events}
+            height="auto"
+            nowIndicator
+            eventClick={(arg) => {
+              const booking = arg.event.extendedProps._booking;
+              if (booking) setSelected(booking);
+            }}
+            eventContent={(arg) => <EventPill arg={arg} />}
+            dayMaxEvents={3}
+            eventMinHeight={54}
+            stickyHeaderDates
+          />
+        </div>
+      </motion.div>
+
+      {/* ── Detail modal ── */}
+      <AnimatePresence>
+        {selected && (
+          <EventModal booking={selected} onClose={() => setSelected(null)} />
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+export default BookingComponent;
+1. 👁️ VIEW FUNCTIONS (Core)
+1.1 View all bookings
+Display all reservations on calendar
+Each event shows:
+User name
+Stadium name
+Start time → End time
+Status color
+1.2 View booking by status filter
+
+Filters:
+
+Pending
+Verified (confirmed)
+Rejected
+Expired / cancelled
+1.3 View by stadium
+Select stadium → show only its bookings
+1.4 View by date range
+Today
+This week
+This month
+Custom range
+2. 👆 INTERACTION FUNCTIONS
+2.1 Click event → booking details
+
+Open modal/side panel showing:
+
+User info
+Stadium info
+Booking time
+Price
+Payment method
+Payment proof image
+Status
+Rejection reason (if any)
+2.2 Hover preview (optional but nice)
+
+Quick tooltip:
+
+“Husein Zreik – 09:00 to 12:00 – Pending”
+2.3 Select empty slot (optional)
+
+Admin clicks empty time slot → can:
+
+Create manual booking
+Block time slot
+3. ✅ ADMIN ACTION FUNCTIONS
+3.1 Approve booking
+Change status → verified
+Confirm reservation
+3.2 Reject booking
+Change status → rejected
+Require rejection reason input
+3.3 Cancel booking
+Admin cancels confirmed booking
+Sets status → cancelled
+3.4 Mark as expired
+Automatic or manual
+If time passed without confirmation
+4. 💳 PAYMENT FUNCTIONS
+4.1 View payment proof
+Image preview
+Payment message
+Upload time
+4.2 Verify payment
+Approve payment proof
+Mark payment → verified
+4.3 Reject payment proof
+Add reason
+Mark → rejected
+5. ✏️ EDIT FUNCTIONS (optional / advanced)
+5.1 Move booking (drag & drop)
+Change date/time
+Must check conflicts before saving
+5.2 Resize booking time
+Extend or shorten duration
+5.3 Update booking details
+Players count
+Notes
+Price adjustment (rare)
+6. ⚠️ VALIDATION FUNCTIONS (VERY IMPORTANT)
+6.1 Prevent overlapping bookings
+Same stadium
+Same time slot
+6.2 Check stadium availability
+Block unavailable hours
+6.3 Validate booking status rules
+
+Example rules:
+
+Can't approve rejected booking
+Can't modify expired booking
+7. 🎨 UI FUNCTIONS (Calendar behavior)
+7.1 Color system
+🟡 Pending → yellow
+🟢 Verified → green
+🔴 Rejected → red
+⚫ Expired → gray
+7.2 Loading state
+Skeleton while fetching bookings
+7.3 Empty state
+“No bookings for this day”
+7.4 Responsive view
+Month / Week / Day switching
+8. 📊 ANALYTICS (optional but powerful)
+8.1 Daily bookings count
+How many bookings per day
+8.2 Peak hours detection
+Most used time slots
+8.3 Stadium usage rate
+% of occupied hours

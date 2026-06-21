@@ -1,0 +1,186 @@
+src/
+│
+├── app/                                  # Core app setup
+│   ├── store.js                          # Redux store
+│   ├── hooks.js                          # useAppDispatch / useAppSelector
+│   └── provider.jsx                      # Redux Provider
+│
+├── api/                                  # RTK Query APIs
+│   ├── baseApi.js                        # Base API + auth headers
+│   ├── authApi.js                        # Admin login / refresh token
+│   ├── adminApi.js                       # Admin management
+│   ├── stadiumApi.js                     # Stadium CRUD
+│   ├── bookingApi.js                     # Booking management
+│   ├── userApi.js                        # Player/member management
+│   ├── notificationApi.js                # Notifications
+│   ├── paymentApi.js                     # Payments/revenue
+│   └── analyticsApi.js                   # Dashboard analytics
+│
+├── features/
+│   │
+│   ├── auth/
+│   │   ├── authSlice.js                  # Token/admin local state
+│   │   ├── authThunk.js                  # Complex login/session logic
+│   │   ├── authSelectors.js
+│   │   ├── LoginPage.jsx
+│   │   ├── ProtectedRoute.jsx
+│   │   ├── RoleGuard.jsx                 # Super admin/admin route control
+│   │   └── components/
+│   │       ├── LoginForm.jsx
+│   │       └── SessionTimeoutModal.jsx
+│   │
+│   ├── dashboard/
+│   │   ├── DashboardPage.jsx
+│   │   └── components/
+│   │       ├── StatsCards.jsx
+│   │       ├── RevenueChart.jsx
+│   │       ├── BookingChart.jsx
+│   │       ├── RecentBookings.jsx
+│   │       └── TopStadiums.jsx
+│   │
+│   ├── admins/                           # Super Admin only
+│   │   ├── AdminManagementPage.jsx
+│   │   ├── adminSlice.js
+│   │   └── components/
+│   │       ├── AdminTable.jsx
+│   │       ├── CreateAdminModal.jsx
+│   │       ├── EditAdminModal.jsx
+│   │       └── RolePermissions.jsx
+│   │
+│   ├── stadiums/
+│   │   ├── StadiumManagementPage.jsx
+│   │   ├── stadiumSlice.js              # UI state only
+│   │   └── components/
+│   │       ├── StadiumTable.jsx
+│   │       ├── CreateStadiumModal.jsx
+│   │       ├── EditStadiumModal.jsx
+│   │       ├── StadiumFilters.jsx
+│   │       ├── StadiumImagesManager.jsx
+│   │       └── StadiumAvailabilityManager.jsx
+│   │
+│   ├── bookings/
+│   │   ├── BookingManagementPage.jsx
+│   │   ├── bookingSlice.js
+│   │   ├── bookingThunk.js              # Complex approval/refund logic
+│   │   └── components/
+│   │       ├── BookingTable.jsx
+│   │       ├── BookingDetailsModal.jsx
+│   │       ├── BookingStatusUpdater.jsx
+│   │       ├── RefundManager.jsx
+│   │       └── BookingFilters.jsx
+│   │
+│   ├── users/
+│   │   ├── UserManagementPage.jsx
+│   │   └── components/
+│   │       ├── UserTable.jsx
+│   │       ├── UserDetailsModal.jsx
+│   │       ├── BanUserModal.jsx
+│   │       └── UserFilters.jsx
+│   │
+│   ├── notifications/
+│   │   ├── NotificationsPage.jsx
+│   │   ├── notificationSlice.js
+│   │   ├── socketService.js
+│   │   └── components/
+│   │       ├── NotificationBell.jsx
+│   │       ├── NotificationList.jsx
+│   │       ├── SendNotificationModal.jsx
+│   │       └── NotificationSettings.jsx
+│   │
+│   ├── payments/
+│   │   ├── PaymentsPage.jsx
+│   │   ├── paymentSlice.js
+│   │   └── components/
+│   │       ├── PaymentTable.jsx
+│   │       ├── RevenueStats.jsx
+│   │       ├── RefundRequests.jsx
+│   │       └── PaymentFilters.jsx
+│   │
+│   ├── reports/
+│   │   ├── ReportsPage.jsx
+│   │   └── components/
+│   │       ├── ExportExcelButton.jsx
+│   │       ├── RevenueReports.jsx
+│   │       ├── BookingReports.jsx
+│   │       └── UserReports.jsx
+│   │
+│   ├── settings/
+│   │   ├── SettingsPage.jsx
+│   │   └── components/
+│   │       ├── PlatformSettings.jsx
+│   │       ├── NotificationPreferences.jsx
+│   │       ├── PaymentSettings.jsx
+│   │       └── SecuritySettings.jsx
+│   │
+│   └── profile/
+│       ├── ProfilePage.jsx
+│       └── components/
+│           ├── AdminProfileCard.jsx
+│           ├── ChangePasswordForm.jsx
+│           └── ActivityLogs.jsx
+│
+├── components/                          # Shared components
+│   ├── ui/
+│   │   ├── Button.jsx
+│   │   ├── Input.jsx
+│   │   ├── Select.jsx
+│   │   ├── Modal.jsx
+│   │   ├── Table.jsx
+│   │   ├── Loader.jsx
+│   │   ├── Spinner.jsx
+│   │   ├── Toast.jsx
+│   │   ├── ConfirmDialog.jsx
+│   │   └── Pagination.jsx
+│   │
+│   ├── layout/
+│   │   ├── Navbar.jsx
+│   │   ├── Sidebar.jsx
+│   │   ├── Footer.jsx
+│   │   ├── DashboardLayout.jsx
+│   │   └── Breadcrumbs.jsx
+│   │
+│   └── common/
+│       ├── ErrorBoundary.jsx
+│       ├── EmptyState.jsx
+│       ├── SearchBar.jsx
+│       └── PermissionDenied.jsx
+│
+├── routes/
+│   └── AppRouter.jsx                    # Protected routes + role guards
+│
+├── services/
+│   ├── tokenService.js
+│   ├── localStorageService.js
+│   ├── socketService.js
+│   ├── exportService.js
+│   ├── analyticsService.js
+│   └── permissionsService.js
+│
+├── utils/
+│   ├── constants.js
+│   ├── helpers.js
+│   ├── dateUtils.js
+│   ├── currencyUtils.js
+│   ├── rolePermissions.js
+│   ├── formValidators.js
+│   └── chartHelpers.js
+│
+├── styles/
+│   ├── globals.css
+│   ├── dashboard.css
+│   ├── variables.css
+│   └── themes.css
+│
+├── assets/
+│   ├── images/
+│   ├── logos/
+│   └── icons/
+│
+├── pages/
+│   ├── UnauthorizedPage.jsx
+│   ├── NotFoundPage.jsx
+│   └── MaintenancePage.jsx
+│
+├── App.jsx
+├── main.jsx
+└── vite.config.js
